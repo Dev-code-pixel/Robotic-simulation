@@ -1,0 +1,242 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+public class RobotController : MonoBehaviour
+{
+    // naming constraints do not change
+
+    [SerializeField] private WheelCollider FLC;
+    [SerializeField] private WheelCollider FRC;
+    [SerializeField] private WheelCollider RLC;
+    [SerializeField] private WheelCollider RRC;
+
+    [SerializeField] private Transform FLT;
+    [SerializeField] private Transform FRT;
+    [SerializeField] private Transform RLT;
+    [SerializeField] private Transform RRT;
+
+    [SerializeField] private Transform FRS;
+    [SerializeField] private Transform L1S;
+    [SerializeField] private Transform L2S;
+    [SerializeField] private Transform L3S;
+    [SerializeField] private Transform R1S;
+    [SerializeField] private Transform R2S;
+    [SerializeField] private Transform R3S;
+    [SerializeField] private Transform ORS;
+
+    [SerializeField] private float maxSteeringAngle;
+    [SerializeField] private float motorForce;
+    [SerializeField] private float brakeForce;
+
+    private Rigidbody rb;
+    private float steerAngle;
+    private bool isBreaking;
+    [SerializeField] private float velocity;
+    [SerializeField] private float angle_x;
+    [SerializeField] private float angle_z;
+    [SerializeField] private float angle_y;
+
+    private float s1dist = 6;
+    private float s3dist = 4.5f;
+    private float s2dist = 5;
+
+    private void AdjustSensors(Transform sensor, float x_angle, float y_angle, float z_angle)
+    {
+        sensor.transform.Rotate(x_angle, y_angle, z_angle);
+    }
+
+    private void FixedUpdate()
+    {
+        StayOnRoad();
+        AvoidObstacles();
+        Adjustspeed();
+        HandleMotor();
+        UpdateWheels();
+
+        angle_x = ORS.eulerAngles.x;
+        angle_z = ORS.eulerAngles.z;
+        velocity = rb.velocity.magnitude;
+    }
+
+    private void Start()
+    {
+        rb = GetComponent<Rigidbody>();
+        float s1x = 03; float s1y = 5; float s1z = 0;
+        float s2x = 9f; float s2y = 25; float s2z = 0;
+        float s3x = 18f; float s3y = 50; float s3z = 0;
+        AdjustSensors(FRS, 0, 0, 0);
+        AdjustSensors(L1S, s1x, -s1y, s1z);
+        AdjustSensors(L2S, s2x, -s2y, s2z);
+        AdjustSensors(L3S, s3x, -s3y, s3z);
+        AdjustSensors(R1S, s1x, s1y, s1z);
+        AdjustSensors(R2S, s2x, s2y, s2z);
+        AdjustSensors(R3S, s3x, s3y, s3z);
+        AdjustSensors(ORS, 50, 180, 0);
+    }
+
+    private void HandleMotor()
+    {
+        FLC.motorTorque = motorForce;
+        FRC.motorTorque = motorForce;
+        RLC.motorTorque = motorForce;
+        RRC.motorTorque = motorForce;
+        brakeForce = isBreaking ? 3000f : 0f;
+    }
+
+    private void UpdateWheelPos(WheelCollider wheelCollider, Transform trans)
+    {
+        Vector3 pos;
+        Quaternion rot;
+        wheelCollider.GetWorldPose(out pos, out rot);
+        trans.rotation = rot;
+        trans.position = pos;
+    }
+
+    private void UpdateWheels()
+    {
+        UpdateWheelPos(FLC, FLT);
+        UpdateWheelPos(FRC, FRT);
+        UpdateWheelPos(RLC, RLT);
+        UpdateWheelPos(RRC, RRT);
+    }
+
+    private void HandleSteering(float direction)
+    {
+        steerAngle = maxSteeringAngle * direction;
+        FLC.steerAngle = steerAngle;
+        FRC.steerAngle = steerAngle;
+        maxSteeringAngle = 15f;
+    }
+
+    private bool sense(Transform sensor, float dist)
+    {
+        if (Physics.Raycast(sensor.position, sensor.TransformDirection(Vector3.forward), dist))
+        {
+            UnityEngine.Debug.DrawRay(sensor.position, sensor.TransformDirection(Vector3.forward) * dist, Color.yellow);
+            return true;
+        }
+        else
+        {
+            UnityEngine.Debug.DrawRay(sensor.position, sensor.TransformDirection(Vector3.forward) * dist, Color.red);
+            return false;
+        }
+    }
+
+    private void StayOnRoad()
+    {
+        if (!sense(L3S, s3dist) || !sense(R3S, s3dist) || !sense(FRS, 3))
+        {
+            if (!sense(L3S, s3dist))
+            {
+                HandleSteering(2.7f);
+            }
+            if (!sense(R3S, s3dist))
+            {
+                HandleSteering(-2f);
+            }
+
+            if (sense(L2S, s2dist) & sense(R2S, s2dist) & motorForce == -39 & velocity > 3.8 & angle_x > 49 & angle_z > 358)
+            {
+                brakeForce = Mathf.Infinity; FLC.brakeTorque = brakeForce; FRC.brakeTorque = brakeForce; RLC.brakeTorque = brakeForce; RRC.brakeTorque = brakeForce; motorForce = 0; rb.velocity = Vector3.zero; rb.angularVelocity = Vector3.zero;
+            }
+
+
+        }
+        else
+        {
+            HandleSteering(0);
+        }
+    }
+    private void AvoidObstacles()
+    {
+        if (sense(L1S, s1dist))
+        {
+            HandleSteering(1);
+        }
+
+        if (sense(R1S, s1dist))
+        {
+            HandleSteering(-1);
+        }
+
+        if ((sense(R1S, s1dist) & sense(L1S, s1dist)) & (sense(L2S, s2dist) & sense(R2S, s2dist)))
+        {
+            HandleSteering(0);
+        }
+        if (sense(L2S, s2dist) & sense(L3S, s3dist))
+        {
+            HandleSteering(0.4f);
+        }
+
+        if (sense(R2S, s2dist) & sense(R3S, s3dist))
+        {
+            HandleSteering(-0.4f);
+        }
+        if (sense(R3S, s3dist) & sense(L3S, s3dist))
+        {
+            HandleSteering(0);
+        }
+        if (sense(R2S, s2dist) & sense(R3S, s3dist) & sense(R1S, s1dist))
+        { HandleSteering(1); }
+        if (sense(L2S, s2dist) & sense(L3S, s3dist) & sense(L1S, s1dist))
+        { HandleSteering(-1); }
+        if (sense(L2S, s2dist) & sense(R2S, s2dist))
+        {
+            HandleSteering(0);
+        }
+        if (sense(R1S, s1dist) & !sense(L3S, s3dist))
+        {
+            HandleSteering(1);
+        }
+        if (sense(L1S, s1dist) & !sense(R3S, s3dist))
+        {
+            HandleSteering(1);
+        }
+        if (sense(L2S, s2dist) & !sense(L3S, s3dist) & sense(L1S, s1dist) & sense(R1S, s1dist))
+        {
+            HandleSteering(1);
+
+        }
+
+        if (!sense(L2S, s2dist) & sense(L3S, s3dist) & sense(L1S, s1dist) & sense(R1S, s1dist))
+        {
+            HandleSteering(-1);
+
+        }
+
+        if (velocity > 1 & !sense(R3S, s3dist))
+        {
+            HandleSteering(-1);
+        }
+
+
+
+    }
+
+
+
+    private void Adjustspeed()
+    {
+
+        if (velocity < 4 & motorForce < 100)
+        {
+            motorForce = motorForce + 0.5f;
+        }
+
+        if (velocity > 4 & motorForce > 0)
+        {
+            motorForce = motorForce - 1f;
+        }
+        if (velocity < 1)
+        {
+            motorForce = motorForce + 5f;
+        }
+        if (velocity > 1)
+        {
+            motorForce = motorForce - 1f;
+        }
+    }
+
+}
